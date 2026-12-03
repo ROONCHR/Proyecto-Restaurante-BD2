@@ -140,3 +140,99 @@ CREATE TABLE Stock (
         ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Existencias de artículos por almacén';
+
+-- ============================================================
+-- Bloque 3: Recetas y Movimientos (Kardex)
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- Tabla: Recetas
+-- Define los insumos y cantidades que componen cada plato
+-- ------------------------------------------------------------
+CREATE TABLE Recetas (
+    id_receta          INT AUTO_INCREMENT PRIMARY KEY,
+    id_articulo_plato  INT           NOT NULL,
+    id_articulo_insumo INT           NOT NULL,
+    cantidad           DECIMAL(14,3) NOT NULL,
+    CONSTRAINT uk_recetas_plato_insumo
+        UNIQUE (id_articulo_plato, id_articulo_insumo),
+    CONSTRAINT fk_recetas_plato
+        FOREIGN KEY (id_articulo_plato) REFERENCES Articulos (id_articulo)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_recetas_insumo
+        FOREIGN KEY (id_articulo_insumo) REFERENCES Articulos (id_articulo)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Recetas: insumos que componen cada plato';
+
+-- ------------------------------------------------------------
+-- Tabla: Movimientos
+-- Registra entradas, salidas y transferencias de inventario
+-- ------------------------------------------------------------
+CREATE TABLE Movimientos (
+    id_movimiento INT AUTO_INCREMENT PRIMARY KEY,
+    id_articulo   INT           NOT NULL,
+    id_almacen    INT           NOT NULL,
+    tipo          ENUM('ENTRADA', 'SALIDA', 'TRANSFERENCIA') NOT NULL,
+    cantidad      DECIMAL(14,3) NOT NULL,
+    fecha         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    referencia    VARCHAR(150),
+    CONSTRAINT fk_movimientos_articulo
+        FOREIGN KEY (id_articulo) REFERENCES Articulos (id_articulo)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_movimientos_almacen
+        FOREIGN KEY (id_almacen) REFERENCES Almacenes (id_almacen)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    INDEX idx_movimientos_fecha (fecha)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Movimientos de inventario (entradas, salidas y transferencias)';
+
+-- ------------------------------------------------------------
+-- Tabla: Kardex
+-- Saldo y costo promedio resultante de cada movimiento
+-- ------------------------------------------------------------
+CREATE TABLE Kardex (
+    id_kardex      INT AUTO_INCREMENT PRIMARY KEY,
+    id_movimiento  INT           NOT NULL,
+    saldo_anterior DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+    saldo_actual   DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+    costo_promedio DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+    CONSTRAINT uk_kardex_movimiento
+        UNIQUE (id_movimiento),
+    CONSTRAINT fk_kardex_movimiento
+        FOREIGN KEY (id_movimiento) REFERENCES Movimientos (id_movimiento)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Kardex: saldos y costo promedio por movimiento';
+
+-- ============================================================
+-- Trigger: trg_descuento_receta
+-- ============================================================
+-- IMPORTANTE:
+--   - Ejecutar SOLO después de que exista la tabla Comprobante_Detalle
+--     (módulo de Ventas/Caja de Cristhian).
+--   - Asume que Comprobante_Detalle tiene: id_articulo y id_almacen.
+--     Ajusta esos nombres si el esquema real es diferente.
+--   - Descuenta del Stock los insumos de la receta del plato vendido:
+--       cantidad_insumo * NEW.cantidad
+-- ============================================================
+DELIMITER $$
+
+CREATE TRIGGER trg_descuento_receta
+AFTER INSERT ON Comprobante_Detalle
+FOR EACH ROW
+BEGIN
+    UPDATE Stock AS s
+    INNER JOIN Recetas AS r
+        ON r.id_articulo_insumo = s.id_articulo
+    SET s.cantidad = s.cantidad - (r.cantidad * NEW.cantidad)
+    WHERE r.id_articulo_plato = NEW.id_articulo
+      AND s.id_almacen = NEW.id_almacen;
+END$$
+
+DELIMITER ;
