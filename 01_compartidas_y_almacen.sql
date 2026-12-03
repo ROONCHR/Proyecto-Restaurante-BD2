@@ -72,3 +72,71 @@ CREATE TABLE Parametros (
     valor        VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Parámetros de configuración general del sistema';
+
+-- ============================================================
+-- Bloque 2: Catálogo e Inventario
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- Tabla: Categorias
+-- Clasifica los artículos como platos o insumos
+-- ------------------------------------------------------------
+CREATE TABLE Categorias (
+    id_categoria INT AUTO_INCREMENT PRIMARY KEY,
+    nombre       VARCHAR(100) NOT NULL,
+    tipo         ENUM('PLATO', 'INSUMO') NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Categorías de artículos (platos o insumos)';
+
+-- ------------------------------------------------------------
+-- Tabla: Almacenes
+-- Almacenes físicos donde se resguarda el stock
+-- ------------------------------------------------------------
+CREATE TABLE Almacenes (
+    id_almacen INT AUTO_INCREMENT PRIMARY KEY,
+    nombre     VARCHAR(100) NOT NULL,
+    ubicacion  VARCHAR(150)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Almacenes físicos del restaurante';
+
+-- ------------------------------------------------------------
+-- Tabla: Articulos
+-- Catálogo de platos e insumos vendibles o consumibles
+-- ------------------------------------------------------------
+CREATE TABLE Articulos (
+    id_articulo  INT AUTO_INCREMENT PRIMARY KEY,
+    codigo       VARCHAR(50)   NOT NULL UNIQUE,
+    nombre       VARCHAR(150)  NOT NULL,
+    id_categoria INT           NOT NULL,
+    precio_venta DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    afecto_igv   TINYINT(1)    NOT NULL DEFAULT 1
+                 COMMENT '1=afecto a IGV, 0=inafecto',
+    CONSTRAINT fk_articulos_categoria
+        FOREIGN KEY (id_categoria) REFERENCES Categorias (id_categoria)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Catálogo de artículos (platos e insumos)';
+
+-- ------------------------------------------------------------
+-- Tabla: Stock
+-- Existencias por artículo y almacén (una fila por combinación)
+-- ------------------------------------------------------------
+CREATE TABLE Stock (
+    id_stock       INT AUTO_INCREMENT PRIMARY KEY,
+    id_articulo    INT           NOT NULL,
+    id_almacen     INT           NOT NULL,
+    cantidad       DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+    costo_promedio DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+    CONSTRAINT uk_stock_articulo_almacen
+        UNIQUE (id_articulo, id_almacen),
+    CONSTRAINT fk_stock_articulo
+        FOREIGN KEY (id_articulo) REFERENCES Articulos (id_articulo)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_stock_almacen
+        FOREIGN KEY (id_almacen) REFERENCES Almacenes (id_almacen)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Existencias de artículos por almacén';
